@@ -80,7 +80,9 @@ h3.solde-h.neg { color: #59429b; }
 .solde-list { margin: 0; padding: 8px 18px 14px; list-style: none; display: grid; gap: 6px; }
 .solde-list li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e8eef2; padding-bottom: 4px; }
 .solde-list .num { font-variant-numeric: tabular-nums; }
-.week-grid { display: grid; grid-template-columns: repeat(3, minmax(310px, 1fr)); gap: 14px; align-items: start; overflow-x: auto; padding: 2px 2px 10px; }
+.week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); gap: 14px; align-items: start; padding: 2px 2px 10px; }
+.soldes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 14px; align-items: start; }
+.soldes-grid .panel { margin-bottom: 0; }
 .week-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .week-picker label { font-weight: 650; }
 .week-picker input { width: clamp(140px, 23vw, 320px); padding: 0; accent-color: var(--teal); cursor: pointer; }
@@ -11932,7 +11934,7 @@ const xlsx = (() => {
   const epoch = Date.UTC(1899,11,30);
   const dayMs = 86400000;
   const specs = {
-    people: {sheet:"Synthèse", end:87, cols:{name:"B",cpOld:"C",cpNew:"F"}},
+    people: {sheet:"Synthèse", end:87, cols:{name:"B",cpOld:"C",cpNew:"F",qualification:"J"}},
     absences: {sheet:"Absences",end:507,cols:{name:"B",type:"C",start:"D",end:"E",origin:"F"}},
     holidays: {sheet:"Jours fériés",end:47,cols:{date:"B",name:"C"}},
   };
@@ -12086,7 +12088,8 @@ const xlsx = (() => {
         if(/[*?~]/.test(name)) throw new Error("Le nom ne peut pas contenir *, ? ou ~, utilisés par les formules Excel.");
         if(rows.some(row=>row.id!==id&&normalized(row.name)===normalized(name))) throw new Error("Ce nom est déjà utilisé.");
         const cpOld=numeric(data.cpOld), cpNew=numeric(data.cpNew);
-        put(kind,id,{name,cpOld,cpNew});
+        const qualification=["Caisse","Accueil","Pro"].includes(data.qualification)?data.qualification:"Caisse";
+        put(kind,id,{name,cpOld,cpNew,qualification});
         if(original?.name!==name) for(const row of linked) write(sheets.get("Absences"),"B",row.id,name);
       } else if(kind==="absences") {
         if(!state.people.some(person=>normalized(person.name)===normalized(name))) throw new Error("Sélectionnez une personne de la synthèse.");
@@ -12341,6 +12344,7 @@ function summary() {
   const rows=[...state.people].sort((a,b)=>collator.compare(a.name??"",b.name??"")).map(person=>{
     const [old,current,rtt,unchecked]=counts(person);
     return `<tr><td class="name">${esc(person.name||"Nom à compléter")}</td>
+      <td>${esc(person.qualification||"Caisse")}</td>
       ${amount(person.cpOld)}${amount(old)}${soldeCell(balance(person.cpOld,old))}
       ${amount(person.cpNew)}${amount(current)}${soldeCell(balance(person.cpNew,current))}
       ${amount(rtt)}${amount(unchecked)}${amount(old==null?null:old+current+rtt+unchecked)}
@@ -12349,6 +12353,7 @@ function summary() {
   });
   const head=`<thead><tr>
     <th rowspan="2" scope="col">Personne</th>
+    <th rowspan="2" scope="col">Qualification</th>
     <th colspan="3" scope="col" class="grp-cp1">CP-1</th>
     <th colspan="3" scope="col" class="grp-cp">CP</th>
     <th rowspan="2" scope="col" class="grp-rtt">RTT</th>
@@ -12469,7 +12474,8 @@ function soldes() {
       `<h3 class="solde-h pos">Solde positif (${pos.length})</h3>${list(pos,"Aucun solde positif.")}
        <h3 class="solde-h neg">Solde négatif (${neg.length})</h3>${list(neg,"Aucun solde négatif.")}`);
   });
-  return toolbar(`${state.people.filter(p=>p.name).length} personne(s)`,"")+sections.join("");
+  return toolbar(`${state.people.filter(p=>p.name).length} personne(s)`,"")+
+    `<div class="soldes-grid" role="region" aria-label="Soldes par type">${sections.join("")}</div>`;
 }
 
 function holidays() {
@@ -12505,6 +12511,7 @@ function openEditor(kind,item) {
   const names=[["","Choisir une personne"],...personOptions()];
   const fields={
     people:()=>field("Nom et prénom","name",item?.name)+
+      `<label>Qualification<select name="qualification" required>${options([["Caisse","Caisse"],["Accueil","Accueil"],["Pro","Pro"]],item?.qualification??"Caisse")}</select></label>`+
       field("CP-1 attribué","cpOld",item?.cpOld,"number",'min="0" step="any"')+
       field("CP attribué","cpNew",item?.cpNew,"number",'min="0" step="any"'),
     absences:()=>`<label>Personne<select name="name" required>${options(names,item?.name??fallback)}</select></label>
